@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { apiFetch, saveWithClashCheck } from '../api'
 import {
-  FIELD_DEFS, conditionComplete, conditionReady, withSittingOptions,
+  FIELD_DEFS, conditionComplete, conditionReady, withSittingOptions, withJoinedMonthOptions,
   matchesConditions, describeFilter, chapterConditionKey, studiesSubject,
   normalizeCondition,
   availabilityLabel, hasSlotAvailability, isAvailableFor,
@@ -1937,7 +1937,7 @@ export default function SchedulerBoard({ rooms, hallRooms, hosts, classes, onCha
       {advOpen && (
         <AdvancedFilterPanel
           conditions={advConditions} setConditions={setAdvConditions}
-          subjects={subjects} programs={programs} sittings={sittings}
+          subjects={subjects} programs={programs} sittings={sittings} students={students}
           views={views} setViews={setViews}
           activeViewId={activeViewId} setActiveViewId={setActiveViewId}
           currentFilters={currentFilters} onApplyView={applyView}
@@ -1970,7 +1970,7 @@ export default function SchedulerBoard({ rooms, hallRooms, hosts, classes, onCha
 // live on the server and are shared by every admin.
 
 function AdvancedFilterPanel({
-  conditions, setConditions, subjects, programs, sittings, views, setViews,
+  conditions, setConditions, subjects, programs, sittings, students, views, setViews,
   activeViewId, setActiveViewId, currentFilters, onApplyView, onClearAll,
   matchCount, onClose,
 }) {
@@ -1980,7 +1980,9 @@ function AdvancedFilterPanel({
 
   const activeView = (views || []).find(v => String(v._id) === activeViewId) || null
   // Batch (exam sitting) choices: every sitting the roster's students have.
-  const fields = withSittingOptions(FIELD_DEFS, 'attempt', sittings, conditions)
+  // Joined month choices: every month the roster's students joined in.
+  const joinedMonths = [...new Set((students || []).map(s => s.joinedMonth).filter(Boolean))]
+  const fields = withJoinedMonthOptions(withSittingOptions(FIELD_DEFS, 'attempt', sittings, conditions), joinedMonths, conditions)
 
 
   const saveAsNew = async () => {

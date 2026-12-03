@@ -28,6 +28,7 @@
 
 import { upcomingAttempts } from './ca'
 import { CLASS_STATUSES, STUDENT_STATUSES, isClassStudent } from './programs'
+import { joinedMonthLabel } from './joinedMonth'
 
 export const CA_LEVELS = ['Foundation', 'Intermediate', 'Final']
 
@@ -170,6 +171,13 @@ export const FIELD_DEFS = [
   { key: 'attempt',    label: 'Batch (exam sitting)', kind: 'enum', dynamicOptions: true,
     options: ATTEMPT_OPTIONS,
     get: s => (typeof s.caAttempt === 'string' ? s.caAttempt.trim() : s.caAttempt) },
+  // The month the current batch began ('YYYY-MM', sent by /api/admin/users
+  // and the Progress list) — splits one sitting (every Foundation · May 2028
+  // student) into intakes. Options filled in by withJoinedMonthOptions().
+  // Every student has one, so no "is not set".
+  { key: 'joinedMonth', label: 'Joined month (batch start)', kind: 'enum', dynamicOptions: true, options: [],
+    ops: [{ key: 'is', label: 'is' }, { key: 'isnt', label: "isn't" }],
+    get: s => s.joinedMonth },
   // What they came for. 'is' = holds any of the picked programs, "isn't" =
   // holds none of them; a student may have several.
   { key: 'program',    label: 'Program',         kind: 'program',
@@ -502,6 +510,15 @@ export function withSittingOptions(fields, key, sittings, conditions = []) {
   list.sort((a, b) => time(a) - time(b) || a.localeCompare(b))
   const options = list.map(b => ({ key: b, label: sittingOver(b) ? `${b} · exam over` : b }))
   return fields.map(f => (f.key === key ? { ...f, options } : f))
+}
+
+// `fields` with the Joined month choices: every month the students have plus
+// any a saved row still holds, oldest first ('2026-10' → 'Oct 2026').
+export function withJoinedMonthOptions(fields, months, conditions = []) {
+  const held = conditions.filter(c => c.field === 'joinedMonth' && Array.isArray(c.value)).flatMap(c => c.value)
+  const list = [...new Set([...(months || []), ...held].filter(m => typeof m === 'string' && m))].sort()
+  const options = list.map(m => ({ key: m, label: joinedMonthLabel(m).replace(/^Joined /, '') }))
+  return fields.map(f => (f.key === 'joinedMonth' ? { ...f, options } : f))
 }
 
 // ─────────────────────────── AND / OR between rows ───────────────────────────

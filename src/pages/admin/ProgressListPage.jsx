@@ -11,6 +11,7 @@ import { enrollmentLabel, CA_LEVELS } from '../../lib/ca'
 import { usePrograms, programNames, programFilterOptions } from '../../lib/programs'
 import { normalizeProgressFilter, serializeProgressFilter, progressConditionComplete, progressRowProblem, describeFilter } from '../../lib/progressFilter'
 import ProgressFilterPanel, { PROGRESS_VIEW_SCOPE } from '../../components/ProgressFilterPanel'
+import { joinedMonthLabel } from '../../lib/joinedMonth'
 
 // The Advanced filter survives opening a student's report and coming back.
 const ADV_STORAGE_KEY = 'admin-progress-adv-filter'
@@ -94,7 +95,10 @@ export default function ProgressListPage() {
   const [level, setLevel]     = useState('')
   const [batch, setBatch]     = useState('')
   const [batches, setBatches] = useState([])
+  const [joined, setJoined]   = useState('')   // 'YYYY-MM' the current batch began | '' (any)
+  const [joinedMonths, setJoinedMonths] = useState([])
   const [allBatches, setAllBatches] = useState([])   // every sitting — Advanced filter's Batch choices
+  const [allJoinedMonths, setAllJoinedMonths] = useState([])   // every 'YYYY-MM' — Advanced filter's Joined month choices
   const [program, setProgram] = useState('')   // program key | 'none' | '' (any)
   const programs = usePrograms()
   const [sort, setSort]       = useState({ key: 'joined', dir: 'desc' })
@@ -144,6 +148,7 @@ export default function ProgressListPage() {
       ...(freshRef.current && { fresh: '1' }),
       ...(level && { level }),
       ...(batch && { batch }),
+      ...(joined && { joined }),
       ...(program && { program }),
       ...(advParam && { adv: advParam }),
     })
@@ -160,19 +165,21 @@ export default function ProgressListPage() {
         }
         setCounts(d.counts || null)
         setBatches(d.batches || [])
+        setJoinedMonths(d.joinedMonths || [])
         setAllBatches(d.allBatches || [])
+        setAllJoinedMonths(d.allJoinedMonths || [])
         setTotal(d.pagination?.total || 0)
         setError('')
       })
       .catch(err => { if (alive) setError(err.message) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [page, pageSize, searchParam, show, level, batch, program, sort, advParam])
+  }, [page, pageSize, searchParam, show, level, batch, joined, program, sort, advParam])
 
   // ── CSV download ── offered only while something narrows the list, and it
   // asks for exactly what the list shows (same filters, same sort), every
   // matching student rather than one page.
-  const anyFilter = !!(level || batch || program || searchParam || show !== 'all' || advParam)
+  const anyFilter = !!(level || batch || joined || program || searchParam || show !== 'all' || advParam)
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
   async function downloadCsv() {
@@ -183,6 +190,8 @@ export default function ProgressListPage() {
         ...(searchParam && { search: searchParam }),
         ...(level && { level }),
         ...(batch && { batch }),
+        ...(joined && { joined }),
+      ...(joined && { joined }),
         ...(program && { program }),
         ...(advParam && { adv: advParam }),
       })
@@ -190,7 +199,7 @@ export default function ProgressListPage() {
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not make the file')
       const blob = await res.blob()
       // progress-intermediate-jan-2027-class-advanced-2026-11-16.csv
-      const parts = [level, batch, program, show !== 'all' && show, advParam && 'advanced', searchParam && 'search']
+      const parts = [level, batch, joined && `joined-${joined}`, program, show !== 'all' && show, advParam && 'advanced', searchParam && 'search']
         .filter(Boolean).map(x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
       const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)
       const a = document.createElement('a')
@@ -207,15 +216,15 @@ export default function ProgressListPage() {
 
   // A saved view holds the page's quick filters too, so one click restores
   // "Inter · Jan 2027 · (Follow-up AND slot 1) OR joined this week".
-  const currentView = () => ({ quick: { level, batch, program, show }, ...adv })
+  const currentView = () => ({ quick: { level, batch, joined, program, show }, ...adv })
   const applyView = (v) => {
     const q = v.filters?.quick || {}
-    setLevel(q.level || ''); setBatch(q.batch || ''); setProgram(q.program || ''); setShow(q.show || 'all')
+    setLevel(q.level || ''); setBatch(q.batch || ''); setJoined(q.joined || ''); setProgram(q.program || ''); setShow(q.show || 'all')
     setAdv(normalizeProgressFilter(v.filters))
     setActiveViewId(String(v._id))
   }
   const clearAllFilters = () => {
-    setLevel(''); setBatch(''); setProgram(''); setShow('all'); setSearch('')
+    setLevel(''); setBatch(''); setJoined(''); setProgram(''); setShow('all'); setSearch('')
     setAdv(EMPTY_ADV); setActiveViewId('')
   }
 
@@ -255,17 +264,25 @@ export default function ProgressListPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* A batch belongs to a level, so changing level clears the batch. */}
-          <select value={level} onChange={e => { setLevel(e.target.value); setBatch(''); setPage(1) }}
+          <select value={level} onChange={e => { setLevel(e.target.value); setBatch(''); setJoined(''); setPage(1) }}
             className="py-2 px-3 border border-gray-200 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="">All levels</option>
             {CA_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
             <option value="none">Level not set</option>
           </select>
-          <select value={batch} onChange={e => { setBatch(e.target.value); setPage(1) }}
+          <select value={batch} onChange={e => { setBatch(e.target.value); setJoined(''); setPage(1) }}
             className="py-2 px-3 border border-gray-200 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="">All batches</option>
             {batches.map(b => <option key={b} value={b}>{b}</option>)}
             <option value="none">Batch not set</option>
+          </select>
+          {/* Joined = the month the current batch began — splits one sitting
+              (e.g. Foundation · May 2028) into intakes. */}
+          <select value={joined} onChange={e => { setJoined(e.target.value); setPage(1) }}
+            className="py-2 px-3 border border-gray-200 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">Any joined month</option>
+            {joinedMonths.map(m => <option key={m} value={m}>{joinedMonthLabel(m)}</option>)}
+            {joined && !joinedMonths.includes(joined) && <option value={joined}>{joinedMonthLabel(joined)}</option>}
           </select>
           <select value={program} onChange={e => { setProgram(e.target.value); setPage(1) }}
             className="py-2 px-3 border border-gray-200 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
@@ -428,7 +445,7 @@ export default function ProgressListPage() {
       {advOpen && (
         <ProgressFilterPanel
           filter={adv} setFilter={setAdv}
-          subjects={subjects} programs={programs} allBatches={allBatches}
+          subjects={subjects} programs={programs} allBatches={allBatches} allJoinedMonths={allJoinedMonths}
           views={views} setViews={setViews}
           activeViewId={activeViewId} setActiveViewId={setActiveViewId}
           currentView={currentView} onApplyView={applyView}

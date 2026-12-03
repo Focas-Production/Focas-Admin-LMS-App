@@ -15,10 +15,12 @@ import { Link } from 'react-router-dom'
 import { apiFetch } from '../../api'
 import { groupLabel } from '../../lib/ca'
 import { usePrograms, programNames, matchesProgram, NO_PROGRAM } from '../../lib/programs'
+import { joinedMonthLabel } from '../../lib/joinedMonth'
 
 const SUBJECT_KEY = 'admin-chapter-progress-subject'
 const ATTEMPT_KEY = 'admin-chapter-progress-attempt'
 const PROGRAM_KEY = 'admin-chapter-progress-program'
+const JOINED_KEY = 'admin-chapter-progress-joined'
 // Filter value for students with no attempt set yet.
 const NO_ATTEMPT = '__none__'
 
@@ -82,6 +84,10 @@ export default function ChapterProgressPage() {
   // Batch = the student's attempt ("Jan 2027"); '' shows every batch.
   const [attempt, setAttempt] = useState(() => { try { return localStorage.getItem(ATTEMPT_KEY) || '' } catch { return '' } })
   useEffect(() => { try { localStorage.setItem(ATTEMPT_KEY, attempt) } catch { /* private mode */ } }, [attempt])
+  // Joined = "YYYY-MM" the student's current batch began — splits one sitting
+  // (e.g. Foundation · May 2028) into intakes; '' shows every month.
+  const [joined, setJoined] = useState(() => { try { return localStorage.getItem(JOINED_KEY) || '' } catch { return '' } })
+  useEffect(() => { try { localStorage.setItem(JOINED_KEY, joined) } catch { /* private mode */ } }, [joined])
   // Program (Class / Workout Batch / …): a program key, NO_PROGRAM, or '' for all.
   const programs = usePrograms()
   const [program, setProgram] = useState(() => { try { return localStorage.getItem(PROGRAM_KEY) || '' } catch { return '' } })
@@ -172,6 +178,7 @@ export default function ChapterProgressPage() {
   const rows = (grid?.students || [])
     .map((s) => ({ ...s, done: columns.filter((c) => isDone(s.cells[c.key])).length }))
     .filter((s) => !attempt || (attempt === NO_ATTEMPT ? !s.caAttempt : s.caAttempt === attempt))
+    .filter((s) => !joined || s.joinedMonth === joined)
     .filter((s) => matchesProgram(s, program))
     .filter((s) => !q || s.name.toLowerCase().includes(q) || s.phoneNumber.includes(q))
     .filter((s) => !onlyPending || s.done < columns.length)
@@ -190,6 +197,18 @@ export default function ChapterProgressPage() {
     if (none) list.push({ value: NO_ATTEMPT, label: `No batch set · ${none}` })
     return list
   }, [grid])
+
+  // The joined months among this paper's students in the picked batch, oldest
+  // first, with a count each.
+  const joinedOptions = useMemo(() => {
+    const counts = new Map()
+    for (const s of grid?.students || []) {
+      if (attempt && (attempt === NO_ATTEMPT ? s.caAttempt : s.caAttempt !== attempt)) continue
+      if (s.joinedMonth) counts.set(s.joinedMonth, (counts.get(s.joinedMonth) || 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([value, n]) => ({ value, label: `${joinedMonthLabel(value)} · ${n}` }))
+  }, [grid, attempt])
 
   // Every program with how many of this paper's students hold it (a student
   // in two programs counts in both), then "no program set".
@@ -232,9 +251,14 @@ export default function ChapterProgressPage() {
               </optgroup>
             ))}
           </select>
-          <select value={attempt} onChange={(e) => setAttempt(e.target.value)} className={selectCls} title="Batch (attempt)">
+          <select value={attempt} onChange={(e) => { setAttempt(e.target.value); setJoined('') }} className={selectCls} title="Batch (attempt)">
             <option value="">All batches{grid ? ` · ${grid.students.length}` : ''}</option>
             {attempts.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          </select>
+          <select value={joined} onChange={(e) => setJoined(e.target.value)} className={selectCls} title="Month the current batch began">
+            <option value="">Any joined month</option>
+            {joinedOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {joined && !joinedOptions.some((o) => o.value === joined) && <option value={joined}>{joinedMonthLabel(joined)} · 0</option>}
           </select>
           <select value={program} onChange={(e) => setProgram(e.target.value)} className={selectCls} title="Program">
             <option value="">All programs</option>
@@ -306,7 +330,7 @@ export default function ChapterProgressPage() {
               <tbody>
                 {!rows.length && (
                   <tr><td colSpan={columns.length + 2} className="px-4 py-8 text-center text-gray-400">
-                    {grid.students.length ? 'No student matches this batch, search or filter.' : 'No student is enrolled for this paper yet.'}
+                    {grid.students.length ? 'No student matches this batch, joined month, search or filter.' : 'No student is enrolled for this paper yet.'}
                   </td></tr>
                 )}
                 {rows.map((s) => (

@@ -8,6 +8,7 @@ import { TUTOR_DESIGNATIONS } from '../../lib/tutorDesignations'
 import { usePrograms, programNames, programFilterOptions, CLASS_STATUSES, isClassStudent, classStatusByKey, STUDENT_STATUSES, studentStatusByKey } from '../../lib/programs'
 import ParentContactModal from '../../components/ParentContactModal'
 import { showPhone } from '../../lib/parentReport'
+import { joinedMonthLabel } from '../../lib/joinedMonth'
 
 function fmtDate(d) {
   if (!d) return '—'
@@ -1488,6 +1489,8 @@ export default function UsersPage() {
   const [level,   setLevel]   = useState('')
   const [batch,   setBatch]   = useState('')
   const [batches, setBatches] = useState([])
+  const [joined,  setJoined]  = useState('')   // 'YYYY-MM' the current batch began | '' (any)
+  const [joinedMonths, setJoinedMonths] = useState([])
   const [counts,  setCounts]  = useState(null)
   const [loading, setLoading] = useState(true)
   const [grantUser,    setGrantUser]    = useState(null)
@@ -1506,15 +1509,15 @@ export default function UsersPage() {
     const query = new URLSearchParams({
       page, limit: pageSize,
       ...(search && { search }), ...(role && { role }), ...(program && { program }),
-      ...(level && { level }), ...(batch && { batch }), ...(classStatus && { classStatus }), ...(studentStatus && { studentStatus }),
+      ...(level && { level }), ...(batch && { batch }), ...(joined && { joined }), ...(classStatus && { classStatus }), ...(studentStatus && { studentStatus }),
     })
     apiFetch(`/api/admin/users?${query}`)
-      .then(d => { setUsers(d.users || []); setTotal(d.pagination?.total || 0); setCounts(d.counts || null); setBatches(d.batches || []) })
+      .then(d => { setUsers(d.users || []); setTotal(d.pagination?.total || 0); setCounts(d.counts || null); setBatches(d.batches || []); setJoinedMonths(d.joinedMonths || []) })
       .catch(() => {})
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [page, pageSize, search, role, program, level, batch, classStatus, studentStatus])
+  useEffect(() => { load() }, [page, pageSize, search, role, program, level, batch, joined, classStatus, studentStatus])
   // AdminLayout's <main> is the scroller — jump back to the top on a new page.
   useEffect(() => { document.querySelector('main')?.scrollTo({ top: 0 }) }, [page, pageSize])
 
@@ -1559,7 +1562,7 @@ export default function UsersPage() {
           </button>
         ))}
         {/* A batch belongs to a level, so changing level clears the batch. */}
-        <select value={level} onChange={e => { setLevel(e.target.value); setBatch(''); setPage(1) }}
+        <select value={level} onChange={e => { setLevel(e.target.value); setBatch(''); setJoined(''); setPage(1) }}
           className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border outline-none focus:ring-2 focus:ring-indigo-400 ${
             level ? 'bg-indigo-50 text-indigo-700 border-indigo-400' : 'bg-white text-gray-600 border-gray-200'}`}>
           <option value="">All levels</option>
@@ -1573,12 +1576,21 @@ export default function UsersPage() {
           <option value="">Any program</option>
           {programFilterOptions(programs).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <select value={batch} onChange={e => { setBatch(e.target.value); setPage(1) }}
+        <select value={batch} onChange={e => { setBatch(e.target.value); setJoined(''); setPage(1) }}
           className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border outline-none focus:ring-2 focus:ring-indigo-400 ${
             batch ? 'bg-indigo-50 text-indigo-700 border-indigo-400' : 'bg-white text-gray-600 border-gray-200'}`}>
           <option value="">All batches</option>
           {batches.map(b => <option key={b} value={b}>{b}</option>)}
           <option value="none">Batch not set</option>
+        </select>
+        {/* Joined = the month the student's current batch began — splits one
+            sitting (e.g. Foundation · May 2028) into intakes. */}
+        <select value={joined} onChange={e => { setJoined(e.target.value); setPage(1) }}
+          className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border outline-none focus:ring-2 focus:ring-indigo-400 ${
+            joined ? 'bg-indigo-50 text-indigo-700 border-indigo-400' : 'bg-white text-gray-600 border-gray-200'}`}>
+          <option value="">Any joined month</option>
+          {joinedMonths.map(m => <option key={m} value={m}>{joinedMonthLabel(m)}</option>)}
+          {joined && !joinedMonths.includes(joined) && <option value={joined}>{joinedMonthLabel(joined)}</option>}
         </select>
         {/* Class status only exists on Class students, so any pick here
             narrows the list to them. */}
@@ -1596,8 +1608,8 @@ export default function UsersPage() {
           {STUDENT_STATUSES.map(st => <option key={st.key} value={st.key}>{st.label}</option>)}
           <option value="none">Student status not set</option>
         </select>
-        {(program || level || batch || classStatus || studentStatus || search) && (
-          <button onClick={() => { setProgram(''); setLevel(''); setBatch(''); setClassStatus(''); setStudentStatus(''); setSearch(''); setPage(1) }}
+        {(program || level || batch || joined || classStatus || studentStatus || search) && (
+          <button onClick={() => { setProgram(''); setLevel(''); setBatch(''); setJoined(''); setClassStatus(''); setStudentStatus(''); setSearch(''); setPage(1) }}
             className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg text-gray-500 border border-gray-200 bg-white hover:bg-gray-50 hover:text-gray-700 transition-colors">
             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />

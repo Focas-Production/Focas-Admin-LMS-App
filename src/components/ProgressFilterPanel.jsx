@@ -15,7 +15,7 @@ import ConditionList from './ConditionList'
 export const PROGRESS_VIEW_SCOPE = 'progress-list'
 
 export default function ProgressFilterPanel({
-  filter, setFilter, subjects, programs, allBatches, views, setViews,
+  filter, setFilter, subjects, programs, allBatches, allJoinedMonths, views, setViews,
   activeViewId, setActiveViewId, currentView, onApplyView, onClearAll,
   matchCount, loading, onClose,
 }) {
@@ -27,7 +27,7 @@ export default function ProgressFilterPanel({
   const activeView = (views || []).find(v => String(v._id) === activeViewId) || null
   const setConditions = (next) => setFilter({ conditions: next })
 
-  const fields = withBatchOptions(allBatches, conditions)
+  const fields = withBatchOptions(allBatches, conditions, allJoinedMonths)
   const notApplied = conditions.filter(c => progressRowProblem(c)).length
 
   const saveAsNew = async () => {

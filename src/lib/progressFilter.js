@@ -10,7 +10,7 @@
 // every OR; the panel draws each group as a box. Only filled-in rows are sent.
 import {
   fieldDef as rosterField, conditionComplete, normalizeCondition, SLOT_KEYS, DAY_TYPES, subjectProgressProblem,
-  groupConditions, withSittingOptions,
+  groupConditions, withSittingOptions, withJoinedMonthOptions,
 } from './rosterFilter'
 // AND / OR helpers live with the scheduler's filter (both pages use them).
 export { JOINS, groupConditions, describeFilter, removeConditionAt } from './rosterFilter'
@@ -34,6 +34,10 @@ export const PROGRESS_FIELDS = [
   // When their current batch started — differs from Joined for repeaters.
   { key: 'batchStart', label: 'Current batch start', kind: 'date',
     ops: [...DATE_OPS, { key: 'never', label: 'has no batch yet' }] },
+  // The month the current batch began ('YYYY-MM') — splits one sitting
+  // (every Foundation · May 2028 student) into intakes. Options are the
+  // months students actually have, filled in by withBatchOptions().
+  pick('joinedMonth'),
   pick('level'),
   // The exam sitting ('Jan 2027'). Options are the sittings students actually
   // have, filled in by withBatchOptions() from the server's list.
@@ -50,9 +54,11 @@ export const PROGRESS_FIELDS = [
 export const PERCENT_PRESETS = [25, 50, 70, 100]
 
 // PROGRESS_FIELDS with the Batch choices filled in (rosterFilter
-// withSittingOptions — the scheduler's Batch uses the same).
-export const withBatchOptions = (allBatches, conditions = []) =>
-  withSittingOptions(PROGRESS_FIELDS, 'batch', allBatches, conditions)
+// withSittingOptions — the scheduler's Batch uses the same), and the Joined
+// month choices: every month students have plus any a saved row still holds,
+// oldest first.
+export const withBatchOptions = (allBatches, conditions = [], allJoinedMonths = []) =>
+  withJoinedMonthOptions(withSittingOptions(PROGRESS_FIELDS, 'batch', allBatches, conditions), allJoinedMonths, conditions)
 export { sittingOver } from './rosterFilter'
 
 export const isProgressCondition = (c) =>
