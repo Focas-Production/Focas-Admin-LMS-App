@@ -20,6 +20,7 @@ import MentorHoursPage from '../pages/admin/MentorHoursPage'
 import ClassFeedbackPage from '../pages/admin/ClassFeedbackPage'
 import ParentReportsPage from '../pages/admin/ParentReportsPage'
 import StudentDetailsPage from '../pages/admin/StudentDetailsPage'
+import WhatsAppTicketsPage from '../pages/admin/WhatsAppTicketsPage'
 
 function RootRedirect() {
   const { user, loading } = useAuth()
@@ -50,6 +51,7 @@ export default function AppRouter() {
         <Route path="chapter-progress" element={<ChapterProgressPage />} />
         <Route path="mentor-hours" element={<MentorHoursPage />} />
         <Route path="class-feedback" element={<ClassFeedbackPage />} />
+        <Route path="whatsapp-tickets" element={<WhatsAppTicketsPage />} />
         <Route path="ai-question-bank" element={<Navigate to="/admin/products" replace />} />
       </Route>
 
