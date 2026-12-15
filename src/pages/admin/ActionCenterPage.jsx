@@ -39,6 +39,7 @@ const QUICK_VIEWS = [
   { to: '/admin/test-series',      label: 'Tests' },
   { to: '/admin/chapter-progress', label: 'Chapter Progress' },
   { to: '/admin/class-feedback',   label: 'Class Feedback' },
+  { to: '/admin/whatsapp-tickets', label: 'WhatsApp Tickets' },
   { to: '/admin/purchases',        label: 'Payments' },
   { to: '/admin/sales',            label: 'Sales' },
   { to: '/admin/products',         label: 'Products' },
@@ -413,7 +414,7 @@ function CostBreakdown({ cost, tracks = [], within = false }) {
   )
 }
 
-function ItemRow({ item, busy, onAction, onDismiss, onOpenLink, scenarioByKey }) {
+function ItemRow({ item, busy, onAction, onDismiss, onOpenLink, scenarioByKey, canDismiss = true }) {
   const chips = (item.tags || []).map(t => scenarioByKey[t]).filter(Boolean)
   // "Mark reviewed" opens a short note box first — what was done about it.
   const [noting, setNoting] = useState(false)
@@ -454,15 +455,21 @@ function ItemRow({ item, busy, onAction, onDismiss, onOpenLink, scenarioByKey })
         </div>
         <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
           <div className="flex items-center gap-2.5">
+            {item.crmUrl && (
+              <a href={item.crmUrl} target="_blank" rel="noopener noreferrer"
+                className="text-xs font-medium text-indigo-600 hover:text-indigo-800">Open chat ↗</a>
+            )}
             {item.link && (
               <button onClick={() => onOpenLink(item.link)}
                 className="text-xs font-medium text-indigo-600 hover:text-indigo-800">Open →</button>
             )}
-            <button disabled={busy} onClick={() => { setDismissing(true); setNoting(false) }}
-              title="Remove from this list" aria-label="Remove from this list"
-              className="w-6 h-6 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 text-base leading-none">
-              ×
-            </button>
+            {canDismiss && (
+              <button disabled={busy} onClick={() => { setDismissing(true); setNoting(false) }}
+                title="Remove from this list" aria-label="Remove from this list"
+                className="w-6 h-6 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 text-base leading-none">
+                ×
+              </button>
+            )}
           </div>
           {(item.actions || []).includes('mark-scheduled') && (
             <button disabled={busy} onClick={() => onAction(item, 'mark-scheduled')}
@@ -475,6 +482,20 @@ function ItemRow({ item, busy, onAction, onDismiss, onOpenLink, scenarioByKey })
               className="text-xs font-medium px-2.5 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
               Mark reviewed
             </button>
+          )}
+          {(item.actions || []).includes('ticket-status') && (
+            <div className="flex items-center gap-1.5">
+              {item.ticketStatus === 'open' && (
+                <button disabled={busy} onClick={() => onAction(item, 'ticket-in-progress')}
+                  className="text-xs font-medium px-2.5 py-1 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">
+                  In progress
+                </button>
+              )}
+              <button disabled={busy} onClick={() => onAction(item, 'ticket-resolve')}
+                className="text-xs font-medium px-2.5 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
+                {busy ? 'Saving…' : 'Resolve'}
+              </button>
+            </div>
           )}
           {(item.actions || []).includes('mark-followed-up') && (
             <button disabled={busy} onClick={() => onAction(item, 'mark-followed-up')}
@@ -499,7 +520,7 @@ function ItemRow({ item, busy, onAction, onDismiss, onOpenLink, scenarioByKey })
           </div>
         </div>
       )}
-      {dismissing && (
+      {dismissing && canDismiss && (
         <DismissBox busy={busy} onCancel={() => setDismissing(false)}
           onSave={(dNote, days) => onDismiss(item, dNote, days)} />
       )}
@@ -574,6 +595,19 @@ function Drawer({ listKey, initialScenario, onClose, onChanged }) {
         await apiFetch(`/api/admin/class-feedback/${item.id}/review`, { method: 'POST', body: JSON.stringify({ done: true, note: note.trim() }) })
       } else if (action === 'mark-followed-up') {
         await apiFetch(`/api/admin/action-center/tests/${item.id}/follow-up`, { method: 'POST', body: JSON.stringify({ done: true }) })
+      } else if (action === 'ticket-in-progress' || action === 'ticket-resolve') {
+        // Sent to wacrm first (same as the WhatsApp Tickets page). The card is
+        // read live, so no rebuild of the rest of the Action Center is needed.
+        const status = action === 'ticket-resolve' ? 'resolved' : 'in_progress'
+        await apiFetch(`/api/admin/whatsapp-tickets/${item.id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+        if (status === 'in_progress') {
+          setData(d => ({ ...d, items: d.items.map(i => (i.id === item.id ? { ...i, ticketStatus: status, tags: [status] } : i)) }))
+          onChanged(false)
+          return
+        }
+        setData(d => ({ ...d, total: d.total - 1, items: d.items.filter(i => i.id !== item.id) }))
+        onChanged(false)
+        return
       }
       setData(d => ({ ...d, total: d.total - 1, items: d.items.filter(i => i.id !== item.id) }))
       onChanged()
@@ -607,7 +641,7 @@ function Drawer({ listKey, initialScenario, onClose, onChanged }) {
             className="text-gray-400 hover:text-gray-700 text-xl leading-none px-1">×</button>
         </div>
 
-        {data && (
+        {data && data.canDismiss !== false && (
           <div className="px-5 pt-2 border-b border-gray-100 flex gap-4 text-sm">
             {[{ key: 'open', label: `Open · ${data.total}` }, { key: 'hidden', label: `Removed · ${data.dismissed || 0}` }].map(tb => (
               <button key={tb.key} onClick={() => setTab(tb.key)}
@@ -674,7 +708,7 @@ function Drawer({ listKey, initialScenario, onClose, onChanged }) {
           <ul>
             {items.map(item => (
               <ItemRow key={item.id} item={item} busy={busyId === item.id} scenarioByKey={scenarioByKey}
-                onAction={act} onDismiss={dismiss} onOpenLink={to => navigate(to)} />
+                onAction={act} onDismiss={dismiss} onOpenLink={to => navigate(to)} canDismiss={data?.canDismiss !== false} />
             ))}
           </ul>
         </div>

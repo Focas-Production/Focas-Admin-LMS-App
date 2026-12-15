@@ -131,6 +131,7 @@ export default function WhatsAppTicketsPage() {
   }
 
   const counts = data?.counts || { all: 0, high: 0, medium: 0, low: 0 }
+  const statusCounts = data?.statusCounts || null
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
 
   return (
@@ -166,7 +167,7 @@ export default function WhatsAppTicketsPage() {
             className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${status === s.key
               ? 'bg-indigo-600 border-indigo-600 text-white'
               : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:text-indigo-600'}`}>
-            {s.label}
+            {s.label}{statusCounts ? ` (${statusCounts[s.key] ?? 0})` : ''}
           </button>
         ))}
         <span className="mx-1 h-5 w-px bg-gray-200" />
