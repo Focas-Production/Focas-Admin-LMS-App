@@ -876,6 +876,7 @@ export default function ContentPage() {
   const [products,     setProducts]    = useState([])
   const [subjects,     setSubjects]    = useState([])
   const [allFolders,   setAllFolders]  = useState([])   // fetched from server — all folders ever used
+  const [libLoaded,    setLibLoaded]   = useState(false) // subjects + folders both answered
   const [loading,      setLoading]     = useState(true)
   const [total,        setTotal]       = useState(0)
   const [page,         setPage]        = useState(1)
@@ -894,8 +895,12 @@ export default function ContentPage() {
 
   useEffect(() => {
     apiFetch('/api/admin/products?limit=10000').then(d => setProducts(d.products || [])).catch(() => {})
-    apiFetch('/api/admin/subjects').then(d => setSubjects(d.subjects || [])).catch(() => {})
-    apiFetch('/api/admin/content/folders').then(d => setAllFolders(d.folders || [])).catch(() => {})
+    // Plain subject list: /api/admin/subjects also works out every student's
+    // chapter completion (~14 s on prod), which this page never uses.
+    Promise.allSettled([
+      apiFetch('/api/admin/content/subjects').then(d => setSubjects(d.subjects || [])),
+      apiFetch('/api/admin/content/folders').then(d => setAllFolders(d.folders || [])),
+    ]).then(() => setLibLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -1055,7 +1060,9 @@ export default function ContentPage() {
           </div>
 
           {/* Subject Cards */}
-          {subjectsWithData.filter(s=>s.folderCount>0).length === 0 ? (
+          {!libLoaded ? (
+            <div className="bg-white rounded-2xl shadow-sm p-16 text-center text-sm text-gray-400">Loading…</div>
+          ) : subjectsWithData.filter(s=>s.folderCount>0).length === 0 ? (
             <div className="bg-white rounded-2xl shadow-sm p-16 text-center">
               <svg className="w-16 h-16 text-gray-200 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
               <p className="text-gray-500 font-medium mb-1">No content uploaded yet</p>
