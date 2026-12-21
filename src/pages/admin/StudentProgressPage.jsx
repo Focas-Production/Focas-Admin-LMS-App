@@ -1474,7 +1474,7 @@ function LecturesSection({ studentId, attemptId }) {
                           </p>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="text-[11px] text-gray-400">{fmtDateTime(p.updatedAt)}</p>
+                          <p className="text-[11px] text-gray-400">Last watched {fmtDateTime(p.updatedAt)}</p>
                           {p.completed && <p className="text-[11px] font-semibold text-emerald-600">✓ Completed</p>}
                         </div>
                       </div>
