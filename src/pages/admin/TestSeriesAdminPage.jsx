@@ -336,7 +336,13 @@ function SubmissionsView({ showToast, onShowHidden }) {
                   </td>
                   <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                     {r.status === 'completed' ? (
-                      <span className="text-gray-600">{r.mentor?.name || '—'}</span>
+                      <span className="text-gray-600">
+                        {r.mentor?.name || '—'}
+                        {r.reviewEditedAt && (
+                          <span title={`Mentor changed the video / corrected sheet on ${fmtDate(r.reviewEditedAt)}`}
+                            className="ml-1.5 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-semibold">updated</span>
+                        )}
+                      </span>
                     ) : (
                       <select defaultValue={r.mentor?._id || ''} onChange={e => assign(r._id, e.target.value)}
                         className="px-2 py-1 text-xs border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-400">
@@ -1128,6 +1134,51 @@ function SubmissionDetailModal({ id, onClose, onHide, onRestore, restoring = fal
                 <p className="text-sm text-gray-500">
                   Not evaluated yet{sub.mentor?.name ? ` — assigned to ${sub.mentor.name}` : ' — sitting in the mentor pool'}.
                 </p>
+              </div>
+            )}
+
+            {/* Mentor fixes after evaluating: who changed the video / sheets, with the old ones still openable */}
+            {(sub.reviewEdits || []).length > 0 && (
+              <div className="border-t border-gray-100 pt-4">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                  Changes by mentor <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 normal-case tracking-normal">{sub.reviewEdits.length}</span>
+                </p>
+                <ul className="space-y-3">
+                  {[...sub.reviewEdits].reverse().map((e, i) => (
+                    <li key={i} className="bg-amber-50/60 rounded-lg px-3 py-2.5 text-xs text-gray-700 space-y-1.5">
+                      <p className="text-gray-500">
+                        <span className="font-semibold text-gray-700">{fmtDate(e.at)}</span>
+                        {e.by ? ` · ${e.by.name || e.by.phoneNumber}` : ''}
+                      </p>
+                      {e.oldVideoUrl !== e.newVideoUrl && (
+                        <div className="space-y-0.5">
+                          <p><span className="text-gray-400">Old video: </span>
+                            {e.oldVideoUrl
+                              ? <a href={e.oldVideoUrl} target="_blank" rel="noreferrer" className="text-rose-600 line-through hover:underline break-all">{e.oldVideoUrl}</a>
+                              : <span className="text-gray-400">none</span>}
+                          </p>
+                          <p><span className="text-gray-400">New video: </span>
+                            {e.newVideoUrl
+                              ? <a href={e.newVideoUrl} target="_blank" rel="noreferrer" className="text-emerald-700 font-semibold hover:underline break-all">{e.newVideoUrl}</a>
+                              : <span className="text-gray-400">removed</span>}
+                          </p>
+                        </div>
+                      )}
+                      {(e.removedFiles || []).map(f => (
+                        <div key={f.key} className="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5">
+                          <span className="truncate"><span className="text-rose-600 font-semibold">Removed: </span>{f.name}</span>
+                          <div className="flex gap-2 flex-shrink-0">
+                            <DocBtn color="emerald" onClick={() => openInTab(`${base}/file?key=${encodeURIComponent(f.key)}&inline=1`, setError)}>View</DocBtn>
+                            <DocBtn color="amber" onClick={() => openInTab(`${base}/file?key=${encodeURIComponent(f.key)}`, setError)}>Download</DocBtn>
+                          </div>
+                        </div>
+                      ))}
+                      {(e.addedFiles || []).map(f => (
+                        <p key={f.key} className="truncate"><span className="text-emerald-700 font-semibold">Added: </span>{f.name}</p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
