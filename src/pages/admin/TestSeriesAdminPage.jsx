@@ -8,6 +8,7 @@ const SECTION_TABS = [
   ['mentors',      'Mentor Assignments'],
   ['submissions',  'Submissions'],
   ['hidden',       'Hidden Papers'],
+  ['timer',        'Test Timer'],
 ]
 
 export default function TestSeriesAdminPage() {
@@ -44,6 +45,7 @@ export default function TestSeriesAdminPage() {
       {section === 'mentors'      && <MentorAssignments showToast={showToast} />}
       {section === 'submissions'  && <SubmissionsView showToast={showToast} onShowHidden={() => setSection('hidden')} />}
       {section === 'hidden'       && <HiddenPapersView showToast={showToast} />}
+      {section === 'timer'        && <EarlySubmitSettings showToast={showToast} />}
     </div>
   )
 }
@@ -353,6 +355,10 @@ function SubmissionsView({ showToast, onShowHidden }) {
                   </td>
                   <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap text-xs">
                     {fmtDay(evaluatedMode ? r.evaluatedAt : r.createdAt)}
+                    {r.earlySubmit && (
+                      <span title="Submitted before the timer ended — the admin exception was on"
+                        className="ml-1.5 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-semibold">early</span>
+                    )}
                   </td>
                   {!evaluatedMode && (
                     <td className="px-3 py-2.5 text-center whitespace-nowrap text-xs">
@@ -1036,7 +1042,10 @@ function SubmissionDetailModal({ id, onClose, onHide, onRestore, restoring = fal
                 </span>
               </InfoRow>
               <InfoRow label="Started at">{fmtDate(sub.startedAt)}</InfoRow>
-              <InfoRow label="Submitted at">{fmtDate(sub.submittedAt || sub.createdAt)}</InfoRow>
+              <InfoRow label="Submitted at">
+                {fmtDate(sub.submittedAt || sub.createdAt)}
+                {sub.earlySubmit && <span className="ml-2 text-xs text-amber-700">(before the timer ended)</span>}
+              </InfoRow>
               {sub.assignedAt && (
                 <InfoRow label="Assigned at">
                   {fmtDate(sub.assignedAt)}
@@ -1449,6 +1458,65 @@ function ReminderRunResult({ result }) {
         </div>
       )}
     </div>
+  )
+}
+
+// ───────────────────────── test timer: submit before time is up ─────────────────────────
+// One switch for ALL students (Settings.testEarlySubmit). Off = the normal rule.
+// Saves on click; the server checks it again on every early submission.
+function EarlySubmitSettings({ showToast }) {
+  const [state, setState] = useState(null)     // { enabled, changedAt, changedBy } once loaded
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    apiFetch('/api/admin/settings')
+      .then(s => setState(s?.testEarlySubmit || { enabled: false }))
+      .catch(e => setError(e.message || 'Could not load the setting'))
+  }, [])
+
+  const on = !!state?.enabled
+
+  const toggle = async () => {
+    const next = !on
+    if (next && !window.confirm('Allow ALL students to submit their test before the timer ends? This stays on until you turn it off.')) return
+    setSaving(true); setError('')
+    try {
+      const s = await apiFetch('/api/admin/settings', {
+        method: 'PUT', body: JSON.stringify({ testEarlySubmit: { enabled: next } }),
+      })
+      // A server without this feature ignores the field — never show a switch that did nothing.
+      if (s?.testEarlySubmit?.enabled !== next) throw new Error('Not saved — the server needs to be updated first')
+      setState(s.testEarlySubmit)
+      showToast(next ? 'All students can now submit before the timer ends' : 'Back to normal — submit only after the timer ends')
+    } catch (e) { setError(e.message) } finally { setSaving(false) }
+  }
+
+  return (
+    <section className="bg-white rounded-2xl shadow-sm p-5 mb-6">
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h2 className="font-bold text-gray-900">Allow submitting before the timer ends</h2>
+        <button type="button" role="switch" aria-checked={on} aria-label="Allow submitting before the timer ends"
+          onClick={toggle} disabled={!state || saving}
+          className={`relative w-11 h-6 rounded-full flex-shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-indigo-600' : 'bg-gray-300'}`}>
+          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+        </button>
+      </div>
+      <p className="text-xs text-gray-400 mb-4">
+        Applies to all students and all test papers. Keep it off for the normal rule.
+      </p>
+      {state && (
+        <div className={`rounded-xl border px-4 py-3 text-sm ${on ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-gray-200 bg-gray-50 text-gray-600'}`}>
+          <p className="font-semibold">
+            {on ? 'On — students can submit at any time during the test' : 'Off — students can submit only after the timer ends'}
+          </p>
+          {state.changedAt && (
+            <p className="text-xs mt-0.5">Last changed {fmtDate(state.changedAt)}{state.changedBy ? ` by ${state.changedBy}` : ''}</p>
+          )}
+        </div>
+      )}
+      {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
+    </section>
   )
 }
 
